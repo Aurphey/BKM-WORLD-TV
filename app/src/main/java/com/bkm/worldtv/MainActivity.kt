@@ -9,6 +9,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.*
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.auth.FirebaseAuth
 
 class MainActivity : Activity() {
 
@@ -222,6 +223,118 @@ class MainActivity : Activity() {
         setContentView(scroll)
     }
 
+
+    private fun showAdminLogin() {
+        currentPage = "admin-login"
+        val content = createPage("Espace administrateur")
+
+        content.addView(
+            makeText("Connectez-vous avec votre compte Firebase.", 14f, muted)
+        )
+        space(content, 18)
+
+        val email = EditText(this).apply {
+            hint = "Adresse e-mail"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+            setTextColor(white)
+            setHintTextColor(muted)
+        }
+
+        val password = EditText(this).apply {
+            hint = "Mot de passe"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setTextColor(white)
+            setHintTextColor(muted)
+        }
+
+        content.addView(email)
+        space(content, 10)
+        content.addView(password)
+        space(content, 18)
+
+        actionButton(content, "SE CONNECTER") {
+            val address = email.text.toString().trim()
+            val secret = password.text.toString()
+
+            if (address.isEmpty() || secret.isEmpty()) {
+                Toast.makeText(
+                    this,
+                    "Saisissez votre e-mail et votre mot de passe.",
+                    Toast.LENGTH_LONG
+                ).show()
+            } else {
+                FirebaseAuth.getInstance()
+                    .signInWithEmailAndPassword(address, secret)
+                    .addOnSuccessListener {
+                        FirebaseAuth.getInstance().currentUser
+                            ?.getIdToken(true)
+                            ?.addOnSuccessListener { token ->
+                                if (token.claims["admin"] == true) {
+                                    showAdminDashboard()
+                                } else {
+                                    FirebaseAuth.getInstance().signOut()
+                                    Toast.makeText(
+                                        this,
+                                        "Accès refusé : rôle administrateur absent.",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            }
+                            ?.addOnFailureListener {
+                                FirebaseAuth.getInstance().signOut()
+                                Toast.makeText(
+                                    this,
+                                    "Vérification administrateur impossible.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                    }
+                    .addOnFailureListener {
+                        Toast.makeText(
+                            this,
+                            "Connexion refusée. Vérifiez vos identifiants.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+            }
+        }
+
+        display(content)
+    }
+
+    private fun showAdminDashboard() {
+        currentPage = "admin"
+        val content = createPage("Tableau de bord")
+
+        content.addView(
+            makeText(
+                "Identité vérifiée : accès administrateur autorisé.",
+                15f,
+                gold,
+                true
+            )
+        )
+        space(content, 18)
+
+        content.addView(
+            makeText(
+                "La gestion des chaînes sera ajoutée dans la prochaine étape.",
+                14f,
+                muted
+            )
+        )
+        space(content, 20)
+
+        actionButton(content, "SE DÉCONNECTER") {
+            FirebaseAuth.getInstance().signOut()
+            showHome()
+        }
+
+        display(content)
+    }
+
     private fun showHome() {
         currentPage = "home"
         val content = createPage("")
@@ -245,6 +358,10 @@ class MainActivity : Activity() {
         }
 
         content.addView(hero)
+        space(content, 14)
+        actionButton(content, "ESPACE ADMINISTRATEUR") {
+            showAdminLogin()
+        }
         space(content, 30)
         section(content, "Explorer le monde")
 
