@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "865434805252",
+    "project_id": "bkm-world-tv",
+    "storage_bucket": "bkm-world-tv.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:865434805252:android:bae896e97da28a494ac151",
+        "android_client_info": {
+          "package_name": "com.bkm.worldtv"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCt-z-ilRUOIOytmiLZEXIoDOy670JuJdE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
