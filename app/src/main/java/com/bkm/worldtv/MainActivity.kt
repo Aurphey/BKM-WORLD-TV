@@ -8,6 +8,7 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.*
+import com.google.firebase.firestore.FirebaseFirestore
 
 class MainActivity : Activity() {
 
@@ -125,6 +126,58 @@ class MainActivity : Activity() {
         parent.addView(empty)
     }
 
+
+    private fun loadChannels(
+        parent: LinearLayout,
+        region: String? = null
+    ) {
+        val status = makeText("Chargement des chaînes...", 14f, muted)
+        parent.addView(status)
+
+        var query = FirebaseFirestore.getInstance()
+            .collection("channels")
+            .whereEqualTo("published", true)
+
+        if (region != null) {
+            query = query.whereEqualTo("region", region)
+        }
+
+        query.get()
+            .addOnSuccessListener { snapshot ->
+                parent.removeView(status)
+
+                if (snapshot.isEmpty) {
+                    emptyCatalogue(parent)
+                } else {
+                    snapshot.documents.forEach { document ->
+                        val card = makeCard()
+                        val name = document.getString("name")
+                            ?: "Chaîne sans nom"
+                        val description = document.getString("description")
+                            ?: "Aucune description"
+
+                        card.addView(makeText(name, 17f, gold, true))
+                        space(card, 8)
+                        card.addView(makeText(description, 13f, muted))
+
+                        val params = LinearLayout.LayoutParams(-1, -2)
+                        params.bottomMargin = dp(10)
+                        parent.addView(card, params)
+                    }
+                }
+            }
+            .addOnFailureListener {
+                parent.removeView(status)
+                parent.addView(
+                    makeText(
+                        "Erreur de chargement. Vérifiez votre connexion Internet.",
+                        14f,
+                        muted
+                    )
+                )
+            }
+    }
+
     private fun createPage(title: String): LinearLayout {
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -235,7 +288,7 @@ class MainActivity : Activity() {
 
         space(content, 18)
         section(content, "Disponibilité")
-        emptyCatalogue(content)
+        loadChannels(content)
 
         display(content)
     }
@@ -253,7 +306,7 @@ class MainActivity : Activity() {
         )
         space(content, 22)
         section(content, "Chaînes de $region")
-        emptyCatalogue(content)
+        loadChannels(content, region)
 
         space(content, 18)
         content.addView(
