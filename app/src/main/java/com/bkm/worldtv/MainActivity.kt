@@ -7,6 +7,12 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.common.MediaItem
 import android.net.Uri
 import android.graphics.Color
+import android.graphics.BitmapFactory
+import android.os.Handler
+import android.os.Looper
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -25,6 +31,95 @@ class MainActivity : Activity() {
 
     private var currentPage = "home"
     private var player: ExoPlayer? = null
+
+    private val logoExecutor = Executors.newFixedThreadPool(3)
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private fun loadLogo(imageView: ImageView, logoUrl: String) {
+        imageView.tag = logoUrl
+
+        if (!logoUrl.startsWith("https://")) {
+            return
+        }
+
+        logoExecutor.execute {
+            var connection: HttpURLConnection? = null
+
+            try {
+                connection = URL(logoUrl).openConnection() as HttpURLConnection
+                connection.connectTimeout = 5000
+                connection.readTimeout = 5000
+                connection.instanceFollowRedirects = false
+                connection.connect()
+
+                val size = connection.contentLength
+
+                if (connection.responseCode == HttpURLConnection.HTTP_OK &&
+                    (size <= 0 || size <= 3 * 1024 * 1024)
+                ) {
+                    val bitmap = connection.inputStream.use { input ->
+                        val output = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(8192)
+                        var total = 0
+
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count == -1) break
+
+                            total += count
+                            if (total > 3 * 1024 * 1024) {
+                                throw IllegalStateException("Logo trop volumineux")
+                            }
+
+                            output.write(buffer, 0, count)
+                        }
+
+                        val bytes = output.toByteArray()
+
+                        val bounds = BitmapFactory.Options().apply {
+                            inJustDecodeBounds = true
+                        }
+                        BitmapFactory.decodeByteArray(
+                            bytes, 0, bytes.size, bounds
+                        )
+
+                        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                            null
+                        } else {
+                            var sampleSize = 1
+
+                            while (
+                                bounds.outWidth / sampleSize > 1024 ||
+                                bounds.outHeight / sampleSize > 1024
+                            ) {
+                                sampleSize *= 2
+                            }
+
+                            val options = BitmapFactory.Options().apply {
+                                inSampleSize = sampleSize
+                            }
+
+                            BitmapFactory.decodeByteArray(
+                                bytes, 0, bytes.size, options
+                            )
+                        }
+                    }
+
+                    if (bitmap != null) {
+                        mainHandler.post {
+                            if (imageView.tag == logoUrl) {
+                                imageView.setImageBitmap(bitmap)
+                            }
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                // Le logo reste masqué si le téléchargement échoue.
+            } finally {
+                connection?.disconnect()
+            }
+        }
+    }
 
     private val regions = listOf(
         "Afrique", "Europe", "Asie",
@@ -152,41 +247,260 @@ class MainActivity : Activity() {
             .addOnSuccessListener { snapshot ->
                 parent.removeView(status)
 
-                if (snapshot.isEmpty) {
+                val documents = snapshot.documents
+
+                if (documents.isEmpty()) {
                     emptyCatalogue(parent)
-                } else {
-                    snapshot.documents.forEach { document ->
-                        val card = makeCard()
-                        val name = document.getString("name")
-                            ?: "Chaîne sans nom"
-                        val description = document.getString("description")
-                            ?: "Aucune description"
+                    return@addOnSuccessListener
+                }
 
-                        card.addView(makeText(name, 17f, gold, true))
-                        space(card, 8)
-                        card.addView(makeText(description, 13f, muted))
-
-                        card.isClickable = true
-                        card.setOnClickListener {
-                            val streamUrl =
-                                document.getString("streamUrl") ?: ""
-
-                            if (!streamUrl.startsWith("https://")) {
-                                Toast.makeText(
-                                    this,
-                                    "Flux de diffusion indisponible.",
-                                    Toast.LENGTH_LONG
-                                ).show()
-                            } else {
-                                showPlayer(name, streamUrl)
-                            }
-                        }
-
-                        val params = LinearLayout.LayoutParams(-1, -2)
-                        params.bottomMargin = dp(10)
-                        parent.addView(card, params)
+                val search = EditText(this).apply {
+                    hint = "Rechercher une chaîne..."
+                    setTextColor(white)
+                    setHintTextColor(muted)
+                    textSize = 15f
+                    singleLine = true
+                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                    background = GradientDrawable().apply {
+                        setColor(panel)
+                        cornerRadius = dp(12).toFloat()
+                        setStroke(dp(1), Color.rgb(65, 83, 111))
                     }
                 }
+
+                parent.addView(
+                    search,
+                    LinearLayout.LayoutParams(-1, -2).apply {
+                        bottomMargin = dp(12)
+                    }
+                )
+
+                val regionOptions = listOf("Toutes les régions") +
+                    documents.mapNotNull { it.getString("region") }
+                        .filter { it.isNotBlank() }
+                        .distinct()
+                        .sorted()
+
+                val regionFilter = Spinner(this)
+                val adapter = ArrayAdapter(
+                    this,
+                    android.R.layout.simple_spinner_item,
+                    regionOptions
+                )
+                adapter.setDropDownViewResource(
+                    android.R.layout.simple_spinner_dropdown_item
+                )
+                regionFilter.adapter = adapter
+
+                if (region != null && regionOptions.contains(region)) {
+                    regionFilter.setSelection(regionOptions.indexOf(region))
+                }
+
+                parent.addView(
+                    regionFilter,
+                    LinearLayout.LayoutParams(-1, dp(48)).apply {
+                        bottomMargin = dp(16)
+                    }
+                )
+
+                val gridContainer = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                }
+                parent.addView(gridContainer)
+
+                val columns = when {
+                    resources.configuration.screenWidthDp >= 900 -> 4
+                    resources.configuration.screenWidthDp >= 600 -> 3
+                    else -> 2
+                }
+
+                fun renderChannels() {
+                    gridContainer.removeAllViews()
+
+                    val term = search.text.toString().trim()
+                        .lowercase()
+
+                    val selectedRegion =
+                        regionOptions[regionFilter.selectedItemPosition]
+
+                    val filtered = documents.filter { document ->
+                        val name = document.getString("name") ?: ""
+                        val description =
+                            document.getString("description") ?: ""
+                        val documentRegion =
+                            document.getString("region") ?: ""
+
+                        val matchesSearch =
+                            term.isEmpty() ||
+                            name.lowercase().contains(term) ||
+                            description.lowercase().contains(term)
+
+                        val matchesRegion =
+                            selectedRegion == "Toutes les régions" ||
+                            documentRegion == selectedRegion
+
+                        matchesSearch && matchesRegion
+                    }
+
+                    if (filtered.isEmpty()) {
+                        gridContainer.addView(
+                            makeText(
+                                "Aucune chaîne ne correspond à votre recherche.",
+                                14f,
+                                muted
+                            )
+                        )
+                        return
+                    }
+
+                    filtered.chunked(columns).forEach { group ->
+                        val row = LinearLayout(this).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.TOP
+                        }
+
+                        group.forEach { document ->
+                            val name = document.getString("name")
+                                ?: "Chaîne sans nom"
+                            val description =
+                                document.getString("description")
+                                    ?: "Aucune description"
+                            val channelRegion =
+                                document.getString("region") ?: "International"
+                            val logoUrl =
+                                document.getString("logoUrl") ?: ""
+
+                            val card = makeCard().apply {
+                                setPadding(
+                                    dp(10), dp(12), dp(10), dp(12)
+                                )
+                                isClickable = true
+                                isFocusable = true
+                                isFocusableInTouchMode = true
+
+                                setOnFocusChangeListener { _, focused ->
+                                    background = GradientDrawable().apply {
+                                        setColor(panel)
+                                        cornerRadius = dp(16).toFloat()
+                                        setStroke(
+                                            dp(if (focused) 2 else 1),
+                                            if (focused) gold
+                                            else Color.rgb(65, 83, 111)
+                                        )
+                                    }
+                                }
+                            }
+
+                            val logo = ImageView(this).apply {
+                                layoutParams = LinearLayout.LayoutParams(
+                                    -1, dp(92)
+                                )
+                                scaleType = ImageView.ScaleType.FIT_CENTER
+                                adjustViewBounds = true
+                                contentDescription = "Logo de $name"
+                            }
+
+                            card.addView(logo)
+
+                            if (logoUrl.isNotBlank()) {
+                                loadLogo(logo, logoUrl)
+                            }
+
+                            space(card, 8)
+                            card.addView(
+                                makeText(name, 15f, gold, true)
+                            )
+                            space(card, 5)
+                            card.addView(
+                                makeText(channelRegion, 11f, gold)
+                            )
+                            space(card, 5)
+                            card.addView(
+                                makeText(description, 12f, muted)
+                            )
+
+                            card.setOnClickListener {
+                                val streamUrl =
+                                    document.getString("streamUrl") ?: ""
+
+                                if (!streamUrl.startsWith("https://")) {
+                                    Toast.makeText(
+                                        this,
+                                        "Flux de diffusion indisponible.",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                } else {
+                                    showPlayer(name, streamUrl)
+                                }
+                            }
+
+                            row.addView(
+                                card,
+                                LinearLayout.LayoutParams(
+                                    0, -2, 1f
+                                ).apply {
+                                    setMargins(
+                                        dp(5), dp(4), dp(5), dp(10)
+                                    )
+                                }
+                            )
+                        }
+
+                        repeat(columns - group.size) {
+                            row.addView(
+                                View(this),
+                                LinearLayout.LayoutParams(0, 1, 1f)
+                            )
+                        }
+
+                        gridContainer.addView(
+                            row,
+                            LinearLayout.LayoutParams(-1, -2)
+                        )
+                    }
+                }
+
+                search.addTextChangedListener(
+                    object : android.text.TextWatcher {
+                        override fun beforeTextChanged(
+                            text: CharSequence?,
+                            start: Int,
+                            count: Int,
+                            after: Int
+                        ) {}
+
+                        override fun onTextChanged(
+                            text: CharSequence?,
+                            start: Int,
+                            before: Int,
+                            count: Int
+                        ) {
+                            renderChannels()
+                        }
+
+                        override fun afterTextChanged(
+                            text: android.text.Editable?
+                        ) {}
+                    }
+                )
+
+                regionFilter.onItemSelectedListener =
+                    object : android.widget.AdapterView.OnItemSelectedListener {
+                        override fun onItemSelected(
+                            parentView: android.widget.AdapterView<*>?,
+                            view: View?,
+                            position: Int,
+                            id: Long
+                        ) {
+                            renderChannels()
+                        }
+
+                        override fun onNothingSelected(
+                            parentView: android.widget.AdapterView<*>?
+                        ) {}
+                    }
+
+                renderChannels()
             }
             .addOnFailureListener {
                 parent.removeView(status)
@@ -787,6 +1101,11 @@ class MainActivity : Activity() {
         )
 
         display(content)
+    }
+
+    override fun onDestroy() {
+        logoExecutor.shutdownNow()
+        super.onDestroy()
     }
 
     override fun onStop() {

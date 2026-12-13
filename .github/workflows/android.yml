@@ -2,7 +2,7 @@ name: BKM WORLD TV Android Build
 
 on:
   push:
-    branches: [main]
+    branches: [develop/2.6-live-tv]
   workflow_dispatch:
 
 permissions:
@@ -53,7 +53,7 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
 
           APK="app/build/outputs/apk/release/app-release-unsigned.apk"
-          SIGNED_APK="app/build/outputs/apk/release/BKM-WORLD-TV-2.5-signed.apk"
+          SIGNED_APK="app/build/outputs/apk/release/BKM-WORLD-TV-2.6-signed.apk"
 
           test -f "$APK"
 
@@ -75,5 +75,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: BKM-WORLD-TV-APK
-          path: app/build/outputs/apk/release/BKM-WORLD-TV-2.5-signed.apk
+          path: app/build/outputs/apk/release/BKM-WORLD-TV-2.6-signed.apk
           if-no-files-found: error
