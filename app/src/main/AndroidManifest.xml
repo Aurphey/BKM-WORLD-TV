@@ -3,7 +3,9 @@
 
     <application
         android:theme="@style/BKMTheme"
-        android:label="BKM WORLD TV"
+        android:label="BKM TV"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="false">
 
         <activity
