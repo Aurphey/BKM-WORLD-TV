@@ -304,32 +304,283 @@ class MainActivity : Activity() {
         display(content)
     }
 
+
     private fun showAdminDashboard() {
         currentPage = "admin"
-        val content = createPage("Tableau de bord")
+        val content = createPage("Gestion des chaînes TV")
 
         content.addView(
             makeText(
-                "Identité vérifiée : accès administrateur autorisé.",
-                15f,
-                gold,
-                true
+                "Espace sécurisé : administration du catalogue.",
+                14f, gold, true
             )
         )
-        space(content, 18)
+        space(content, 16)
 
-        content.addView(
-            makeText(
-                "La gestion des chaînes sera ajoutée dans la prochaine étape.",
-                14f,
-                muted
-            )
-        )
+        actionButton(content, "+ AJOUTER UNE CHAÎNE") {
+            showChannelForm()
+        }
         space(content, 20)
 
+        section(content, "Chaînes enregistrées")
+        loadAdminChannels(content)
+
+        space(content, 20)
         actionButton(content, "SE DÉCONNECTER") {
             FirebaseAuth.getInstance().signOut()
             showHome()
+        }
+
+        display(content)
+    }
+
+    private fun loadAdminChannels(parent: LinearLayout) {
+        val status = makeText("Chargement des chaînes...", 14f, muted)
+        parent.addView(status)
+
+        FirebaseFirestore.getInstance()
+            .collection("channels")
+            .get()
+            .addOnSuccessListener { snapshot ->
+                parent.removeView(status)
+
+                if (snapshot.isEmpty) {
+                    parent.addView(
+                        makeText("Aucune chaîne enregistrée.", 14f, muted)
+                    )
+                }
+
+                snapshot.documents.forEach { document ->
+                    val card = makeCard()
+                    val name = document.getString("name") ?: "Sans nom"
+                    val region = document.getString("region") ?: "Non définie"
+                    val published = document.getBoolean("published") == true
+                    card.addView(makeText(name, 17f, gold, true))
+                    space(card, 6)
+                    card.addView(
+                        makeText(
+                            "$region • " +
+                                if (published) "PUBLIÉE" else "BROUILLON",
+                            13f, muted
+                        )
+                    )
+                    space(card, 12)
+
+                    actionButton(card, "MODIFIER") {
+                        showChannelForm(document)
+                    }
+                    space(card, 6)
+
+                    actionButton(
+                        card,
+                        if (published) "DÉPUBLIER" else "PUBLIER"
+                    ) {
+                        val streamUrl =
+                            document.getString("streamUrl") ?: ""
+
+                        if (!published &&
+                            !streamUrl.startsWith("https://")) {
+                            Toast.makeText(
+                                this,
+                                "Ajoutez une URL de diffusion valide avant publication.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        } else {
+                            document.reference
+                                .update("published", !published)
+                                .addOnSuccessListener {
+                                    Toast.makeText(
+                                        this,
+                                        "Statut mis à jour.",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                    showAdminDashboard()
+                                }
+                                .addOnFailureListener {
+                                    Toast.makeText(
+                                        this,
+                                        "Modification refusée.",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                        }
+                    }
+                    space(card, 6)
+
+                    actionButton(card, "SUPPRIMER") {
+                        android.app.AlertDialog.Builder(this)
+                            .setTitle("Supprimer cette chaîne ?")
+                            .setMessage(
+                                "Cette suppression est définitive."
+                            )
+                            .setNegativeButton("ANNULER", null)
+                            .setPositiveButton("SUPPRIMER") { _, _ ->
+                                document.reference.delete()
+                                    .addOnSuccessListener {
+                                        Toast.makeText(
+                                            this,
+                                            "Chaîne supprimée.",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                        showAdminDashboard()
+                                    }
+                                    .addOnFailureListener {
+                                        Toast.makeText(
+                                            this,
+                                            "Suppression refusée.",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
+                            }
+                            .show()
+                    }
+
+                    space(parent, 12)
+                    parent.addView(card)
+                }
+            }
+            .addOnFailureListener {
+                parent.removeView(status)
+                parent.addView(
+                    makeText(
+                        "Impossible de charger les chaînes. Vérifiez les droits Firebase.",
+                        14f, muted
+                    )
+                )
+            }
+    }
+
+    private fun showChannelForm(
+        document: com.google.firebase.firestore.DocumentSnapshot? = null
+    ) {
+        currentPage = "admin-form"
+        val editing = document != null
+        val content = createPage(
+            if (editing) "Modifier une chaîne" else "Ajouter une chaîne"
+        )
+
+        fun inputField(
+            hintText: String,
+            value: String,
+            type: Int = android.text.InputType.TYPE_CLASS_TEXT
+        ): EditText {
+            return EditText(this).apply {
+                hint = hintText
+                setText(value)
+                setTextColor(white)
+                setHintTextColor(muted)
+                inputType = type
+            }
+        }
+
+        val name = inputField(
+            "Nom de la chaîne",
+            document?.getString("name") ?: ""
+        )
+        val description = inputField(
+            "Description",
+            document?.getString("description") ?: ""
+        )
+        val logo = inputField(
+            "URL du logo (facultative)",
+            document?.getString("logoUrl") ?: "",
+            android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_VARIATION_URI
+        )
+        val stream = inputField(
+            "URL du flux autorisé",
+            document?.getString("streamUrl") ?: "",
+            android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_VARIATION_URI
+        )
+
+        content.addView(name)
+        space(content, 10)
+        content.addView(description)
+        space(content, 10)
+
+        val regionSpinner = Spinner(this)
+        val adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_item,
+            regions
+        )
+        adapter.setDropDownViewResource(
+            android.R.layout.simple_spinner_dropdown_item
+        )
+        regionSpinner.adapter = adapter
+
+        val oldRegion = document?.getString("region")
+        val selectedRegion = regions.indexOf(oldRegion)
+        if (selectedRegion >= 0) {
+            regionSpinner.setSelection(selectedRegion)
+        }
+
+        content.addView(
+            makeText("Région", 14f, gold, true)
+        )
+        content.addView(regionSpinner)
+        space(content, 10)
+        content.addView(logo)
+        space(content, 10)
+        content.addView(stream)
+        space(content, 18)
+
+        actionButton(content, "ENREGISTRER") {
+            val channelName = name.text.toString().trim()
+            val channelDescription =
+                description.text.toString().trim()
+            val logoUrl = logo.text.toString().trim()
+            val streamUrl = stream.text.toString().trim()
+            val region = regionSpinner.selectedItem.toString()
+
+            if (channelName.isEmpty()) {
+                Toast.makeText(
+                    this,
+                    "Le nom de la chaîne est obligatoire.",
+                    Toast.LENGTH_LONG
+                ).show()
+            } else {
+                val data = hashMapOf<String, Any>(
+                    "name" to channelName,
+                    "description" to channelDescription,
+                    "region" to region,
+                    "logoUrl" to logoUrl,
+                    "streamUrl" to streamUrl,
+                    "published" to (
+                        document?.getBoolean("published") ?: false
+                    )
+                )
+
+                val onSaved = {
+                    Toast.makeText(
+                        this,
+                        "Chaîne enregistrée.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    showAdminDashboard()
+                }
+
+                val onFailed = {
+                    Toast.makeText(
+                        this,
+                        "Enregistrement refusé. Vérifiez votre connexion et vos droits.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+
+                if (document != null) {
+                    document.reference.update(data)
+                        .addOnSuccessListener { onSaved() }
+                        .addOnFailureListener { onFailed() }
+                } else {
+                    FirebaseFirestore.getInstance()
+                        .collection("channels")
+                        .add(data)
+                        .addOnSuccessListener { onSaved() }
+                        .addOnFailureListener { onFailed() }
+                }
+            }
         }
 
         display(content)
