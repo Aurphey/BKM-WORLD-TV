@@ -62,7 +62,7 @@ jobs:
 
           "$APKSIGNER" sign \
             --ks "$KEYSTORE" \
-            --ks-type PKCS12 \
+            --ks-type JKS \
             --ks-key-alias "$KEY_ALIAS" \
             --ks-pass env:KEYSTORE_PASSWORD \
             --key-pass env:KEY_PASSWORD \
