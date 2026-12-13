@@ -676,15 +676,19 @@ class MainActivity : Activity() {
             setPadding(dp(22), dp(28), dp(22), dp(28))
         }
 
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.bkm_logo)
+            adjustViewBounds = true
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }
         hero.addView(
-            makeText("✦  BKM WORLD TV  ✦", 27f, gold, true)
+            logo,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(260)
+            )
         )
-        space(hero, 12)
-
-        hero.addView(
-            makeText("LE MONDE EN DIRECT", 21f, white, true)
-        )
-        space(hero, 8)
+        space(hero, 16)
 
         hero.addView(
             makeText(
