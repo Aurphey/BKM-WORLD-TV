@@ -259,7 +259,7 @@ class MainActivity : Activity() {
                     setTextColor(white)
                     setHintTextColor(muted)
                     textSize = 15f
-                    singleLine = true
+                    setSingleLine(true)
                     setPadding(dp(14), dp(12), dp(14), dp(12))
                     background = GradientDrawable().apply {
                         setColor(panel)
