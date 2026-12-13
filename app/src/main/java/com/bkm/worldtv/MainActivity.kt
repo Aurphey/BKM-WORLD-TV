@@ -2,6 +2,10 @@ package com.bkm.worldtv
 
 import android.app.Activity
 import android.os.Bundle
+import androidx.media3.ui.PlayerView
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.common.MediaItem
+import android.net.Uri
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -20,6 +24,7 @@ class MainActivity : Activity() {
     private val muted = Color.rgb(180, 194, 214)
 
     private var currentPage = "home"
+    private var player: ExoPlayer? = null
 
     private val regions = listOf(
         "Afrique", "Europe", "Asie",
@@ -161,6 +166,22 @@ class MainActivity : Activity() {
                         space(card, 8)
                         card.addView(makeText(description, 13f, muted))
 
+                        card.isClickable = true
+                        card.setOnClickListener {
+                            val streamUrl =
+                                document.getString("streamUrl") ?: ""
+
+                            if (!streamUrl.startsWith("https://")) {
+                                Toast.makeText(
+                                    this,
+                                    "Flux de diffusion indisponible.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            } else {
+                                showPlayer(name, streamUrl)
+                            }
+                        }
+
                         val params = LinearLayout.LayoutParams(-1, -2)
                         params.bottomMargin = dp(10)
                         parent.addView(card, params)
@@ -177,6 +198,62 @@ class MainActivity : Activity() {
                     )
                 )
             }
+    }
+
+
+    private fun releasePlayer() {
+        player?.release()
+        player = null
+    }
+
+    private fun showPlayer(channelName: String, streamUrl: String) {
+        releasePlayer()
+        currentPage = "player"
+
+        val content = createPage("Lecture TV")
+
+        content.addView(
+            makeText(channelName, 19f, gold, true)
+        )
+        space(content, 14)
+
+        val videoView = PlayerView(this).apply {
+            useController = true
+            setBackgroundColor(Color.BLACK)
+        }
+
+        content.addView(
+            videoView,
+            LinearLayout.LayoutParams(-1, dp(230))
+        )
+
+        space(content, 18)
+
+        actionButton(content, "RETOUR AU CATALOGUE") {
+            releasePlayer()
+            showCatalogue()
+        }
+
+        display(content)
+
+        try {
+            player = ExoPlayer.Builder(this).build()
+            videoView.player = player
+
+            player?.setMediaItem(
+                MediaItem.fromUri(Uri.parse(streamUrl))
+            )
+            player?.prepare()
+            player?.playWhenReady = true
+
+        } catch (e: Exception) {
+            releasePlayer()
+            Toast.makeText(
+                this,
+                "Impossible de démarrer la lecture.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     private fun createPage(title: String): LinearLayout {
@@ -216,6 +293,10 @@ class MainActivity : Activity() {
     }
 
     private fun display(content: LinearLayout) {
+        if (currentPage != "player") {
+            releasePlayer()
+        }
+
         val scroll = ScrollView(this).apply {
             setBackgroundColor(navy)
             addView(content)
@@ -687,6 +768,11 @@ class MainActivity : Activity() {
         )
 
         display(content)
+    }
+
+    override fun onStop() {
+        releasePlayer()
+        super.onStop()
     }
 
     @Suppress("DEPRECATION")
