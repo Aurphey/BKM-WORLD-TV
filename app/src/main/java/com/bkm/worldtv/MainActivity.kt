@@ -671,11 +671,21 @@ class MainActivity : Activity() {
         currentPage = "home"
         val content = createPage("")
 
-        val hero = makeCard()
-        hero.addView(makeText("WORLD ENTERTAINMENT", 12f, gold, true))
-        space(hero, 14)
-        hero.addView(makeText("THE WORLD IS ON TV", 27f, white, true))
-        space(hero, 10)
+        val hero = makeCard().apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(22), dp(28), dp(22), dp(28))
+        }
+
+        hero.addView(
+            makeText("✦  BKM WORLD TV  ✦", 27f, gold, true)
+        )
+        space(hero, 12)
+
+        hero.addView(
+            makeText("LE MONDE EN DIRECT", 21f, white, true)
+        )
+        space(hero, 8)
+
         hero.addView(
             makeText(
                 "Votre télévision, partout dans le monde.",
@@ -683,37 +693,42 @@ class MainActivity : Activity() {
                 muted
             )
         )
-        space(hero, 18)
+        space(hero, 22)
 
         actionButton(hero, "DÉCOUVRIR LES CHAÎNES") {
             showCatalogue()
         }
 
         content.addView(hero)
-        space(content, 14)
+        space(content, 18)
+
         actionButton(content, "ESPACE ADMINISTRATEUR") {
             showAdminLogin()
         }
-        space(content, 30)
-        section(content, "Explorer le monde")
+
+        space(content, 26)
+        section(content, "✦  EXPLORER LE MONDE")
 
         regions.forEach { region ->
             regionCard(content, region)
         }
 
-        space(content, 22)
-        section(content, "Chaînes internationales")
+        space(content, 20)
+        section(content, "CHAÎNES INTERNATIONALES")
         emptyCatalogue(content)
 
-        space(content, 30)
+        space(content, 28)
+
         val footer = makeText(
             "BKM WORLD TV © 2026 • PREMIUM EDITION",
             11f,
-            muted
+            gold,
+            true
         )
         footer.gravity = Gravity.CENTER
         content.addView(footer)
 
+        space(content, 12)
         display(content)
     }
 
