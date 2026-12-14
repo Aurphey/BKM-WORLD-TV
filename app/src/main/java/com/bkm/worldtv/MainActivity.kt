@@ -1,6 +1,7 @@
 package com.bkm.worldtv
 
 import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
 import androidx.media3.ui.PlayerView
 import androidx.media3.exoplayer.ExoPlayer
@@ -422,15 +423,25 @@ class MainActivity : Activity() {
                             card.setOnClickListener {
                                 val streamUrl =
                                     document.getString("streamUrl") ?: ""
+                                val officialUrl =
+                                    document.getString("officialUrl") ?: ""
 
-                                if (!streamUrl.startsWith("https://")) {
-                                    Toast.makeText(
-                                        this,
-                                        "Flux de diffusion indisponible.",
-                                        Toast.LENGTH_LONG
-                                    ).show()
-                                } else {
+                                if (streamUrl.startsWith("https://")) {
                                     showPlayer(name, streamUrl)
+                                } else {
+                                    val uri = Uri.parse(officialUrl.trim())
+
+                                    if (uri.scheme == "https" &&
+                                        !uri.host.isNullOrBlank()
+                                    ) {
+                                        openOfficialPlatform(name, officialUrl)
+                                    } else {
+                                        Toast.makeText(
+                                            this,
+                                            "Flux ou plateforme officielle indisponible.",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
                                 }
                             }
 
@@ -518,6 +529,29 @@ class MainActivity : Activity() {
     private fun releasePlayer() {
         player?.release()
         player = null
+    }
+
+    private fun openOfficialPlatform(channelName: String, officialUrl: String) {
+        val uri = Uri.parse(officialUrl.trim())
+
+        if (uri.scheme != "https" || uri.host.isNullOrBlank()) {
+            Toast.makeText(
+                this,
+                "Adresse officielle HTTPS indisponible.",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri))
+        } catch (_: android.content.ActivityNotFoundException) {
+            Toast.makeText(
+                this,
+                "Aucun navigateur disponible.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     private fun showPlayer(channelName: String, streamUrl: String) {
@@ -772,12 +806,28 @@ class MainActivity : Activity() {
                     ) {
                         val streamUrl =
                             document.getString("streamUrl") ?: ""
+                        val officialUrl =
+                            document.getString("officialUrl") ?: ""
+
+                        val hasValidStream =
+                            Uri.parse(streamUrl.trim()).let {
+                                it.scheme == "https" &&
+                                    !it.host.isNullOrBlank()
+                            }
+
+                        val hasValidOfficialUrl =
+                            Uri.parse(officialUrl.trim()).let {
+                                it.scheme == "https" &&
+                                    !it.host.isNullOrBlank()
+                            }
 
                         if (!published &&
-                            !streamUrl.startsWith("https://")) {
+                            !hasValidStream &&
+                            !hasValidOfficialUrl
+                        ) {
                             Toast.makeText(
                                 this,
-                                "Ajoutez une URL de diffusion valide avant publication.",
+                                "Ajoutez un flux ou une plateforme officielle HTTPS valide.",
                                 Toast.LENGTH_LONG
                             ).show()
                         } else {
@@ -889,6 +939,13 @@ class MainActivity : Activity() {
                 android.text.InputType.TYPE_TEXT_VARIATION_URI
         )
 
+        val official = inputField(
+            "URL de la plateforme officielle (facultative)",
+            document?.getString("officialUrl") ?: "",
+            android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_VARIATION_URI
+        )
+
         content.addView(name)
         space(content, 10)
         content.addView(description)
@@ -919,6 +976,8 @@ class MainActivity : Activity() {
         content.addView(logo)
         space(content, 10)
         content.addView(stream)
+        space(content, 10)
+        content.addView(official)
         space(content, 18)
 
         actionButton(content, "ENREGISTRER") {
@@ -927,6 +986,7 @@ class MainActivity : Activity() {
                 description.text.toString().trim()
             val logoUrl = logo.text.toString().trim()
             val streamUrl = stream.text.toString().trim()
+            val officialUrl = official.text.toString().trim()
             val region = regionSpinner.selectedItem.toString()
 
             if (channelName.isEmpty()) {
@@ -942,6 +1002,7 @@ class MainActivity : Activity() {
                     "region" to region,
                     "logoUrl" to logoUrl,
                     "streamUrl" to streamUrl,
+                    "officialUrl" to officialUrl,
                     "published" to (
                         document?.getBoolean("published") ?: false
                     )
